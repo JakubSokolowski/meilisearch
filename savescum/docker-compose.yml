@@ -1,0 +1,44 @@
+name: meilisearch-hunt
+
+services:
+  meilisearch:
+    image: getmeili/meilisearch:latest
+    entrypoint: ["/bin/meilisearch"]
+    environment:
+      MEILI_HTTP_ADDR: "0.0.0.0:7700"
+      MEILI_ENV: "development"
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_DB_PATH: "/meili_data/data.ms"
+      MEILI_MAX_INDEXING_MEMORY: "128MiB"
+      MEILI_MAX_INDEXING_THREADS: "1"
+      MEILI_LOG_LEVEL: "INFO"
+    volumes:
+      - meili_data:/meili_data
+    ports:
+      - "7700:7700"
+
+  driver:
+    build:
+      context: ./driver
+      dockerfile: Dockerfile
+    environment:
+      MEILI_URL: "http://meilisearch:7700"
+    depends_on:
+      meilisearch:
+        condition: service_started
+    labels:
+      savescum.role: driver
+      savescum.setup_complete: manual
+      savescum.faults.target: "false"
+      savescum.faults.initial_delay_ms: "300"
+      savescum.faults.min_interval_ms: "500"
+      savescum.faults.max_interval_ms: "1500"
+      savescum.faults.restart_delay_ms: "150"
+      savescum.faults.clock_jump_min_ms: "2000"
+      savescum.faults.clock_jump_max_ms: "15000"
+      savescum.faults.power_loss_mode: "mixed"
+      savescum.faults.power_loss_volume_mib: "96"
+      savescum.faults.swarm: "true"
+
+volumes:
+  meili_data: {}
