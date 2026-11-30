@@ -23,11 +23,15 @@ async function req(
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(timeoutMs),
     });
+    const text = await res.text();
     let json: Record<string, unknown> | null = null;
-    try {
-      json = (await res.json()) as Record<string, unknown>;
-    } catch {
-      json = null;
+    if (text.length > 0) {
+      try {
+        json = JSON.parse(text) as Record<string, unknown>;
+      } catch {
+        // Truncated HTTP body mid-kill/power-loss is a transport error, not a valid 200 response
+        return { ok: false, status: 0, json: null };
+      }
     }
     return { ok: true, status: res.status, json };
   } catch {
