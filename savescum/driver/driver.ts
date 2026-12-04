@@ -103,9 +103,10 @@ async function initIndex(): Promise<void> {
 
 await waitForReady();
 await initIndex();
+const prepared = await sdk.prepareWorkload({ defaultEngine: "swarm" });
 sdk.setupComplete();
 await sdk.flush();
-console.log("driver: setup_complete sent, starting Meilisearch workload");
+console.log(`driver: setup_complete sent, starting Meilisearch ${prepared.engine} workload`);
 
 // Confirmed tasks that returned 202 Accepted (must never vanish with 404 or fail with internal error)
 const acceptedTaskUids = new Set<number>();
@@ -410,24 +411,81 @@ async function opVerify(): Promise<void> {
   }
 }
 
-async function workerLoop(workerId: number): Promise<void> {
+const WORKLOAD_FEATURES = ["add_docs", "mono_update", "slot_lifecycle"] as const;
+type WorkloadFeature = (typeof WORKLOAD_FEATURES)[number];
+
+async function workerLoop(
+  workerId: number,
+  enabled: Record<WorkloadFeature, boolean>
+): Promise<void> {
   while (true) {
-    const roll = sdk.randomInt(100);
-    if (roll < 35) {
-      await opAddDocs(workerId);
-    } else if (roll < 58) {
-      await opMonoUpdate(workerId);
-    } else if (roll < 76) {
-      await opSlotLifecycle();
-    } else {
-      await opVerify();
-    }
+    const weighted: Array<readonly [number, () => Promise<void>]> = [];
+    if (enabled.add_docs) weighted.push([35, () => opAddDocs(workerId)]);
+    if (enabled.mono_update) weighted.push([23, () => opMonoUpdate(workerId)]);
+    if (enabled.slot_lifecycle) weighted.push([18, () => opSlotLifecycle()]);
+    weighted.push([24, () => opVerify()]);
+    const action = sdk.drawWeighted(weighted);
+    await action();
     await Bun.sleep(sdk.randomInt(12) + 4);
   }
 }
 
-const workers: Promise<void>[] = [];
-for (let w = 1; w <= WORKER_COUNT; w++) {
-  workers.push(workerLoop(w));
+if (prepared.engine === "legacy") {
+  sdk.explore("workload_engine", "legacy");
+  const allOn: Record<WorkloadFeature, boolean> = {
+    add_docs: true,
+    mono_update: true,
+    slot_lifecycle: true,
+  };
+  await Promise.all(
+    Array.from({ length: WORKER_COUNT }, (_, i) => workerLoop(i + 1, allOn))
+  );
+} else if (prepared.engine === "swarm") {
+  sdk.explore("workload_engine", "swarm");
+  const features = sdk.swarmFeatures(WORKLOAD_FEATURES, {
+    minActive: 1,
+    allOnProbability: 0.15,
+  });
+  await Promise.all(
+    Array.from({ length: WORKER_COUNT }, (_, i) => workerLoop(i + 1, features))
+  );
+} else {
+  await sdk.runWorkload({
+    prepared,
+    stepCount: 1000,
+    initialState: () => ({ step: 0 }),
+    rules: {
+      add_docs: {
+        weight: 3,
+        apply: async (ctx, s) => {
+          const w = ctx.drawInt(1, WORKER_COUNT);
+          await opAddDocs(w);
+          s.step += 1;
+        },
+      },
+      mono_update: {
+        weight: 2,
+        apply: async (ctx, s) => {
+          const w = ctx.drawInt(1, WORKER_COUNT);
+          await opMonoUpdate(w);
+          s.step += 1;
+        },
+      },
+      slot_lifecycle: {
+        weight: 2,
+        apply: async (_ctx, s) => {
+          await opSlotLifecycle();
+          s.step += 1;
+        },
+      },
+    },
+    invariants: {
+      verify: {
+        pauseFaults: true,
+        check: async () => {
+          await opVerify();
+        },
+      },
+    },
+  });
 }
-await Promise.all(workers);

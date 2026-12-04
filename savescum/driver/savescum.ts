@@ -1,13 +1,5 @@
+// Generated from sdk/ts/src/ by scripts/build.mjs — edit sdk/ts/src/ and run `npm run build`.
 import * as fs from "node:fs";
-
-const DEFAULT_CHANNEL_PATH = "/dev/savescum";
-const DEFAULT_URANDOM_PATH = "/dev/urandom";
-const DEFAULT_BRIDGE_TIMEOUT_MS = 5000;
-const MAX_TOKEN_LENGTH = 120;
-const MAX_DETAIL_LENGTH = 512;
-const MAX_DETAIL_DEPTH = 6;
-const TRUNCATED_KEY = "_truncated";
-const OMIT = Symbol("omit");
 
 export type AssertionDetail = string | Record<string, unknown>;
 
@@ -36,6 +28,141 @@ export interface SdkOptions {
   fetchImpl?: FetchLike;
 }
 
+export interface DrawFloatOptions {
+  min?: number;
+  max?: number;
+  allowNan?: boolean;
+  allowInfinity?: boolean;
+  allowNegativeZero?: boolean;
+}
+
+export interface DrawStringOptions {
+  minLength?: number;
+  maxLength?: number;
+  alphabet?: string;
+  allowEdgeCases?: boolean;
+}
+
+export interface DrawAmountOptions {
+  min?: number;
+  max?: number;
+  decimals?: number;
+  allowStrings?: boolean;
+  allowEdgeCases?: boolean;
+}
+
+export interface DrawArrayOptions {
+  minLength?: number;
+  maxLength?: number;
+}
+
+export interface SwarmFeaturesOptions {
+  minActive?: number;
+  defaultProbability?: number;
+  allOnProbability?: number;
+  probabilities?: Readonly<Record<string, number>>;
+  telemetryId?: string;
+}
+
+export type WorkloadEngine = "legacy" | "swarm" | "libhegel";
+
+export interface HegelTestCaseLike {
+  draw<T>(generator: unknown): T;
+  assume(condition: boolean): void;
+}
+
+export interface HegelGeneratorsLike {
+  integers(options?: { minValue?: number; maxValue?: number }): unknown;
+  booleans(): unknown;
+  sampledFrom<T>(elements: readonly T[]): unknown;
+  text?(options?: { minSize?: number; maxSize?: number }): unknown;
+}
+
+export interface HegelModuleLike {
+  engineVersion?: () => string;
+  Database: { disabled: unknown };
+  Phase: { Generate: unknown };
+  Verbosity: { Quiet: unknown };
+  test(fn: (tc: HegelTestCaseLike) => void, settings?: Record<string, unknown>): void;
+  testAsync(
+    fn: (tc: HegelTestCaseLike) => Promise<void>,
+    settings?: Record<string, unknown>
+  ): Promise<void>;
+  stateful: {
+    run<S>(
+      tc: HegelTestCaseLike,
+      machine: Record<string, unknown>,
+      state: S,
+      options?: { stepCount?: number }
+    ): void;
+    runAsync<S>(
+      tc: HegelTestCaseLike,
+      machine: Record<string, unknown>,
+      state: S,
+      options?: { stepCount?: number }
+    ): Promise<void>;
+  };
+}
+
+export interface WorkloadRuleContext {
+  readonly tc?: HegelTestCaseLike;
+  assume(condition: boolean): void;
+  drawBool(trueProbability?: number): boolean;
+  drawInt(min: number, max: number): number;
+  drawChoice<T>(items: readonly T[]): T;
+  drawString(options?: DrawStringOptions): string;
+  drawAmount(options?: DrawAmountOptions): number | string;
+}
+
+export interface WorkloadRule<S> {
+  apply: (ctx: WorkloadRuleContext, state: S) => void | Promise<void>;
+  when?: (state: S) => boolean;
+  weight?: number;
+  probability?: number;
+}
+
+export interface WorkloadInvariant<S> {
+  check: (ctx: WorkloadRuleContext, state: S) => void | Promise<void>;
+  alwaysCheck?: boolean;
+  pauseFaults?: boolean;
+}
+
+export interface PrepareWorkloadOptions {
+  engine?: WorkloadEngine;
+  defaultEngine?: WorkloadEngine;
+  hegel?: HegelModuleLike;
+  generators?: HegelGeneratorsLike;
+}
+
+export interface PreparedWorkload {
+  readonly engine: WorkloadEngine;
+  readonly hegelVersion: string | null;
+  readonly hegel?: HegelModuleLike;
+  readonly generators?: HegelGeneratorsLike;
+}
+
+export interface RunWorkloadOptions<S> {
+  engine?: WorkloadEngine;
+  defaultEngine?: WorkloadEngine;
+  prepared?: PreparedWorkload;
+  hegel?: HegelModuleLike;
+  generators?: HegelGeneratorsLike;
+  initialState: () => S;
+  rules: Readonly<
+    Record<string, WorkloadRule<S> | ((ctx: WorkloadRuleContext, state: S) => void | Promise<void>)>
+  >;
+  invariants?: Readonly<
+    Record<
+      string,
+      WorkloadInvariant<S> | ((ctx: WorkloadRuleContext, state: S) => void | Promise<void>)
+    >
+  >;
+  legacy?: () => Promise<void> | void;
+  stepCount?: number;
+  maxEpisodes?: number;
+  rethrowInvariantErrors?: boolean;
+}
+
 export interface SavescumSdk {
   isActive(): boolean;
   flush(): Promise<void>;
@@ -43,6 +170,29 @@ export interface SavescumSdk {
   randomU32(): number;
   randomInt(maxExclusive: number): number;
   randomChoice<T>(items: readonly T[]): T;
+  drawBool(trueProbability?: number): boolean;
+  drawInt(min: number, max: number): number;
+  drawFloat(options?: DrawFloatOptions): number;
+  drawAmount(options?: DrawAmountOptions & { allowStrings?: false }): number;
+  drawAmount(options: DrawAmountOptions & { allowStrings: true }): number | string;
+  drawAmount(options?: DrawAmountOptions): number | string;
+  drawString(options?: DrawStringOptions): string;
+  drawChoice<T>(items: readonly T[]): T;
+  drawWeighted<T>(entries: ReadonlyArray<readonly [weight: number, value: T]>): T;
+  drawArray<T>(drawItem: () => T, options?: DrawArrayOptions): T[];
+  swarmProfile(featureCount: number, minActive?: number): boolean[];
+  swarmFeatures<T extends string>(
+    features: readonly T[],
+    options?: SwarmFeaturesOptions
+  ): Record<T, boolean>;
+  reportSwarmFeatures(
+    enabled: readonly string[],
+    omitted: readonly string[],
+    telemetryId?: string
+  ): void;
+  workloadEngine(defaultEngine?: WorkloadEngine): WorkloadEngine;
+  prepareWorkload(options?: PrepareWorkloadOptions): Promise<PreparedWorkload>;
+  runWorkload<S>(options: RunWorkloadOptions<S>): Promise<void>;
   setupComplete(): void;
   always(id: string, ok: boolean, detail?: AssertionDetail): void;
   alwaysLte(id: string, left: number, right: number, detail?: AssertionDetail): void;
@@ -55,20 +205,25 @@ export interface SavescumSdk {
   cov(edge: string): void;
 }
 
-function tryOpen(path: string, flags: number): number | null {
-  try {
-    return fs.openSync(path, flags, 0o666);
-  } catch {
-    return null;
-  }
-}
+const MAX_TOKEN_LENGTH = 120;
+const MAX_DETAIL_LENGTH = 2048;
+const MAX_DETAIL_DEPTH = 6;
+const TRUNCATED_KEY = "_truncated";
+const OMIT = Symbol("omit");
+const WIRE_I64_MIN = -(1n << 63n);
+const WIRE_I64_MAX = (1n << 63n) - 1n;
+const WIRE_I64_UPPER_EXCLUSIVE = 9223372036854775808;
+const WIRE_I64_LOWER_INCLUSIVE = -9223372036854775808;
 
-function normalizeBridgeUrl(raw: string | null | undefined): string | null {
-  if (!raw) {
-    return null;
+function toWireI64(value: number): bigint {
+  const truncated = Math.trunc(value);
+  if (truncated >= WIRE_I64_UPPER_EXCLUSIVE) {
+    return WIRE_I64_MAX;
   }
-  const trimmed = raw.trim().replace(/\/+$/, "");
-  return trimmed.length > 0 ? trimmed : null;
+  if (truncated <= WIRE_I64_LOWER_INCLUSIVE) {
+    return WIRE_I64_MIN;
+  }
+  return BigInt(truncated);
 }
 
 function sanitizeToken(value: string): string {
@@ -300,15 +455,30 @@ function serializeStructuredDetail(detail: Record<string, unknown>): string | nu
   return `{${body}}`;
 }
 
+function isSimpleDetailToken(value: string): boolean {
+  return (
+    value.length > 0 &&
+    value.length <= MAX_TOKEN_LENGTH &&
+    /^[A-Za-z0-9_.:/-]+$/.test(value) &&
+    !value.startsWith("_") &&
+    !value.endsWith("_")
+  );
+}
+
 function formatDetailSuffix(detail: AssertionDetail | undefined): string {
   if (detail === undefined || detail === null) {
     return "";
   }
   if (typeof detail === "string") {
-    if (detail.trim().length === 0) {
+    const trimmed = detail.trim();
+    if (trimmed.length === 0) {
       return "";
     }
-    return ` detail=${sanitizeToken(detail)}`;
+    if (isSimpleDetailToken(trimmed)) {
+      return ` detail=${trimmed}`;
+    }
+    const serialized = serializeStructuredDetail({ message: trimmed });
+    return serialized === null ? "" : ` detail=${serialized}`;
   }
   if (typeof detail === "object") {
     const serialized = serializeStructuredDetail(detail);
@@ -317,7 +487,35 @@ function formatDetailSuffix(detail: AssertionDetail | undefined): string {
   return "";
 }
 
-export function createSdk(options: SdkOptions = {}): SavescumSdk {
+const DEFAULT_CHANNEL_PATH = "/dev/savescum";
+const DEFAULT_URANDOM_PATH = "/dev/urandom";
+const DEFAULT_BRIDGE_TIMEOUT_MS = 5000;
+
+function tryOpen(path: string, flags: number): number | null {
+  try {
+    return fs.openSync(path, flags, 0o666);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeBridgeUrl(raw: string | null | undefined): string | null {
+  if (!raw) {
+    return null;
+  }
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+interface SdkTransport {
+  isActive(): boolean;
+  emitLine(line: string, preferBridge?: boolean): void;
+  flush(): Promise<void>;
+  close(): void;
+  randomU32(): number;
+}
+
+function createTransport(options: SdkOptions): SdkTransport {
   const envChannel = process.env.SAVESCUM_CHANNEL_PATH?.trim() || null;
   const resolvedChannelPath =
     options.channelPath === undefined
@@ -361,16 +559,6 @@ export function createSdk(options: SdkOptions = {}): SavescumSdk {
 
   const randBuf = Buffer.allocUnsafe(4);
   let pendingBridge: Promise<void> = Promise.resolve();
-
-  const seenReachable = new Set<string>();
-  const seenExplore = new Set<string>();
-  const seenCov = new Set<string>();
-  const seenAlwaysOk = new Set<string>();
-  const seenSometimes = new Set<string>();
-  const localMaxima = new Map<string, number>();
-  const localMinima = new Map<string, number>();
-  const localLteMargin = new Map<string, number>();
-  const localGteMargin = new Map<string, number>();
 
   function isActive(): boolean {
     return channelFd !== null || bridgeUrl !== null;
@@ -480,6 +668,132 @@ export function createSdk(options: SdkOptions = {}): SavescumSdk {
     return Math.floor(Math.random() * 0x1_0000_0000) >>> 0;
   }
 
+  return { isActive, emitLine, flush, close, randomU32 };
+}
+
+const NUMERIC_AMOUNT_EDGE_CASES: readonly number[] = [
+  0,
+  -0,
+  -1,
+  0.01,
+  0.005,
+  0.001,
+  0.1 + 0.2,
+  1e-7,
+  1e-8,
+  99.999,
+  1e16,
+  Number.MAX_SAFE_INTEGER,
+  9007199254740992,
+  1e21,
+  Number.NaN,
+  Infinity,
+  -Infinity,
+];
+
+const STRING_AMOUNT_EDGE_CASES: readonly string[] = [
+  "0",
+  "-0",
+  "-1",
+  "0.00",
+  "0.005",
+  "0.0001",
+  "1e2",
+  "1e-7",
+  "1E+2",
+  "0100",
+  "+50",
+  " 50 ",
+  "50.00",
+  "100.005",
+  "1,000",
+  "1_000",
+  "9007199254740993",
+  "NaN",
+  "Infinity",
+  "",
+  "   ",
+];
+
+const DEFAULT_STRING_ALPHABET =
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
+
+const STRING_EDGE_CASES: readonly string[] = [
+  "",
+  " ",
+  "\t\n",
+  "0",
+  "-0",
+  "-1",
+  "1e-7",
+  "1e2",
+  "0100",
+  "+50",
+  "NaN",
+  "null",
+  "undefined",
+  "__proto__",
+  "'\"\\",
+  "\u0000",
+];
+
+function buildIntEdgeTable(min: number, max: number): number[] {
+  const simplest = min <= 0 && max >= 0 ? 0 : min > 0 ? min : max;
+  const candidates = [
+    simplest,
+    min,
+    max,
+    0,
+    1,
+    -1,
+    min + 1,
+    max - 1,
+    2,
+    -2,
+    10,
+    100,
+    127,
+    128,
+    255,
+    256,
+    32767,
+    32768,
+    65535,
+    65536,
+    0x7fff_ffff,
+    -0x8000_0000,
+    Number.MAX_SAFE_INTEGER,
+    Number.MIN_SAFE_INTEGER,
+  ];
+  const seen = new Set<number>();
+  const out: number[] = [];
+  for (const value of candidates) {
+    if (value >= min && value <= max && !seen.has(value)) {
+      seen.add(value);
+      out.push(value);
+    }
+  }
+  return out;
+}
+
+interface ChoiceGenerators {
+  randomInt(maxExclusive: number): number;
+  randomChoice<T>(items: readonly T[]): T;
+  drawBool(trueProbability?: number): boolean;
+  drawInt(min: number, max: number): number;
+  drawFloat(options?: DrawFloatOptions): number;
+  drawAmount(options?: DrawAmountOptions & { allowStrings?: false }): number;
+  drawAmount(options: DrawAmountOptions & { allowStrings: true }): number | string;
+  drawAmount(options?: DrawAmountOptions): number | string;
+  drawString(options?: DrawStringOptions): string;
+  drawChoice<T>(items: readonly T[]): T;
+  drawWeighted<T>(entries: ReadonlyArray<readonly [weight: number, value: T]>): T;
+  drawArray<T>(drawItem: () => T, options?: DrawArrayOptions): T[];
+  swarmProfile(featureCount: number, minActive?: number): boolean[];
+  swarmFeaturesMask(features: readonly string[], options?: SwarmFeaturesOptions): boolean[];
+}
+
+function createChoiceGenerators(randomU32: () => number): ChoiceGenerators {
   function randomInt(maxExclusive: number): number {
     const bound = Math.trunc(maxExclusive);
     if (!(bound > 1)) {
@@ -495,25 +809,786 @@ export function createSdk(options: SdkOptions = {}): SavescumSdk {
     return items[randomInt(items.length)] as T;
   }
 
-  function setupComplete(): void {
-    if (!isActive()) {
+  function drawBool(trueProbability = 0.5): boolean {
+    const raw = randomU32();
+    if (trueProbability <= 0 || raw === 0) {
+      return false;
+    }
+    if (trueProbability >= 1) {
+      return true;
+    }
+    const threshold = Math.floor((1 - trueProbability) * 0x1_0000_0000);
+    return raw >= threshold;
+  }
+
+  function drawInt(min: number, max: number): number {
+    const lo = Math.trunc(min);
+    const hi = Math.trunc(max);
+    if (!Number.isSafeInteger(lo) || !Number.isSafeInteger(hi) || lo > hi) {
+      throw new RangeError(
+        `drawInt requires safe integer bounds with min <= max, got [${min}, ${max}]`
+      );
+    }
+    if (lo === hi) {
+      return lo;
+    }
+    const raw = randomU32();
+    const edges = buildIntEdgeTable(lo, hi);
+    if (raw < edges.length) {
+      return edges[raw] as number;
+    }
+    const span = hi - lo + 1;
+    const tag = raw >>> 24;
+    if (tag < 48) {
+      return edges[raw % edges.length] as number;
+    }
+    if (tag < 112) {
+      const bitWidth = 1 + ((raw >>> 16) & 15);
+      const smallBound = Math.min(span, 1 << bitWidth);
+      const offset = (raw & 0xffff) % smallBound;
+      const simplest = edges[0] as number;
+      if (simplest === 0 && lo < 0 && hi > 0 && ((raw >>> 20) & 1) === 1) {
+        const neg = -offset;
+        if (neg >= lo) {
+          return neg;
+        }
+      }
+      const pos = simplest + offset;
+      if (pos <= hi) {
+        return pos;
+      }
+      return Math.max(lo, simplest - offset);
+    }
+    if (span <= 0x1_0000_0000) {
+      return lo + (raw % span);
+    }
+    const hiWord = randomU32();
+    const combined = (hiWord & 0x001f_ffff) * 0x1_0000_0000 + raw;
+    return lo + (combined % span);
+  }
+
+  function drawFloat(options: DrawFloatOptions = {}): number {
+    const min = options.min ?? -1e6;
+    const max = options.max ?? 1e6;
+    if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) {
+      throw new RangeError(
+        `drawFloat requires finite bounds with min <= max, got [${min}, ${max}]`
+      );
+    }
+    const allowNan = options.allowNan ?? false;
+    const allowInfinity = options.allowInfinity ?? false;
+    const allowNegativeZero = options.allowNegativeZero ?? (min <= 0 && max >= 0);
+
+    const simplest = min <= 0 && max >= 0 ? 0 : min > 0 ? min : max;
+    const edges: number[] = [simplest];
+    const finiteCandidates = [
+      min,
+      max,
+      0,
+      1,
+      -1,
+      0.5,
+      -0.5,
+      0.1,
+      0.2,
+      0.1 + 0.2,
+      0.01,
+      0.005,
+      0.001,
+      1e-7,
+      1e-15,
+      Number.EPSILON,
+      Number.MIN_VALUE,
+      99.999,
+      Number.MAX_SAFE_INTEGER,
+    ];
+    for (const candidate of finiteCandidates) {
+      if (candidate >= min && candidate <= max && !edges.includes(candidate)) {
+        edges.push(candidate);
+      }
+    }
+    if (allowNegativeZero && min <= 0 && max >= 0) {
+      edges.push(-0);
+    }
+    if (allowInfinity) {
+      edges.push(Infinity, -Infinity);
+    }
+    if (allowNan) {
+      edges.push(Number.NaN);
+    }
+
+    const raw = randomU32();
+    if (raw < edges.length) {
+      return edges[raw] as number;
+    }
+    const tag = raw >>> 24;
+    if (tag < 64) {
+      return edges[raw % edges.length] as number;
+    }
+    const unit = raw / 0x1_0000_0000;
+    return min + unit * (max - min);
+  }
+
+  function drawAmount(options?: DrawAmountOptions & { allowStrings?: false }): number;
+  function drawAmount(options: DrawAmountOptions & { allowStrings: true }): number | string;
+  function drawAmount(options: DrawAmountOptions = {}): number | string {
+    const min = options.min ?? 1;
+    const max = options.max ?? 1000;
+    const decimals = Math.max(0, Math.min(6, Math.trunc(options.decimals ?? 2)));
+    const allowStrings = options.allowStrings ?? false;
+    const allowEdgeCases = options.allowEdgeCases ?? true;
+    const simplest = min > 0 ? min : Math.min(1, max);
+
+    const edges: Array<number | string> = [simplest];
+    if (allowEdgeCases) {
+      edges.push(...NUMERIC_AMOUNT_EDGE_CASES);
+      if (allowStrings) {
+        edges.push(...STRING_AMOUNT_EDGE_CASES);
+      }
+    }
+
+    const raw = randomU32();
+    if (raw < edges.length) {
+      return edges[raw] as number | string;
+    }
+    const tag = raw >>> 24;
+    if (allowEdgeCases && tag < 64) {
+      return edges[raw % edges.length] as number | string;
+    }
+    const scale = 10 ** decimals;
+    const loUnits = Math.round(min * scale);
+    const hiUnits = Math.max(loUnits, Math.round(max * scale));
+    const span = hiUnits - loUnits + 1;
+    const units = loUnits + (raw % span);
+    const amount = decimals === 0 ? units : units / scale;
+    if (allowStrings && (tag & 1) === 1) {
+      return decimals === 0 ? String(amount) : amount.toFixed(decimals);
+    }
+    return amount;
+  }
+
+  function drawString(options: DrawStringOptions = {}): string {
+    const minLength = Math.max(0, Math.trunc(options.minLength ?? 0));
+    const maxLength = Math.max(minLength, Math.trunc(options.maxLength ?? 24));
+    const alphabet =
+      options.alphabet && options.alphabet.length > 0
+        ? options.alphabet
+        : DEFAULT_STRING_ALPHABET;
+    const allowEdgeCases = options.allowEdgeCases ?? true;
+    const simplest = alphabet[0]!.repeat(minLength);
+
+    const edges: string[] = [simplest];
+    if (allowEdgeCases) {
+      for (const candidate of STRING_EDGE_CASES) {
+        if (
+          candidate.length >= minLength &&
+          candidate.length <= maxLength &&
+          !edges.includes(candidate)
+        ) {
+          edges.push(candidate);
+        }
+      }
+    }
+
+    const raw = randomU32();
+    if (raw < edges.length) {
+      return edges[raw] as string;
+    }
+    const tag = raw >>> 24;
+    if (allowEdgeCases && tag < 48) {
+      return edges[raw % edges.length] as string;
+    }
+    const lenSpan = maxLength - minLength + 1;
+    const length = minLength + (raw % lenSpan);
+    let out = "";
+    for (let i = 0; i < length; i++) {
+      out += alphabet[randomU32() % alphabet.length];
+    }
+    return out;
+  }
+
+  function drawChoice<T>(items: readonly T[]): T {
+    if (items.length === 0) {
+      throw new RangeError("drawChoice requires a non-empty array");
+    }
+    const raw = randomU32();
+    return items[raw % items.length] as T;
+  }
+
+  function drawWeighted<T>(entries: ReadonlyArray<readonly [weight: number, value: T]>): T {
+    if (entries.length === 0) {
+      throw new RangeError("drawWeighted requires at least one entry");
+    }
+    let totalWeight = 0;
+    for (const [weight] of entries) {
+      if (!Number.isFinite(weight) || weight <= 0) {
+        throw new RangeError(`drawWeighted requires positive weights, got ${weight}`);
+      }
+      totalWeight += weight;
+    }
+    const raw = randomU32();
+    if (raw === 0) {
+      return entries[0]![1];
+    }
+    let pick = (raw / 0x1_0000_0000) * totalWeight;
+    for (const [weight, value] of entries) {
+      pick -= weight;
+      if (pick < 0) {
+        return value;
+      }
+    }
+    return entries[entries.length - 1]![1];
+  }
+
+  function drawArray<T>(drawItem: () => T, options: DrawArrayOptions = {}): T[] {
+    const minLength = Math.max(0, Math.trunc(options.minLength ?? 0));
+    const maxLength = Math.max(minLength, Math.trunc(options.maxLength ?? 8));
+    const raw = randomU32();
+    const length =
+      minLength === maxLength ? minLength : minLength + (raw % (maxLength - minLength + 1));
+    const out: T[] = [];
+    for (let i = 0; i < length; i++) {
+      out.push(drawItem());
+    }
+    return out;
+  }
+
+  function fillInactiveUniformly(mask: boolean[], activeCount: number, required: number): void {
+    if (activeCount >= required) {
       return;
     }
-    emitLine("sdk setup_complete", true);
+    const inactive: number[] = [];
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i]) {
+        inactive.push(i);
+      }
+    }
+    let active = activeCount;
+    while (active < required && inactive.length > 0) {
+      const pick = randomInt(inactive.length);
+      const idx = inactive[pick]!;
+      mask[idx] = true;
+      inactive.splice(pick, 1);
+      active += 1;
+    }
+  }
+
+  function swarmProfile(featureCount: number, minActive = 1): boolean[] {
+    const count = Math.max(0, Math.trunc(featureCount));
+    if (count === 0) {
+      return [];
+    }
+    const required = Math.max(0, Math.min(count, Math.trunc(minActive)));
+    const raw = randomU32();
+    const mask: boolean[] = [];
+    let active = 0;
+    for (let i = 0; i < count; i++) {
+      const bit = i < 32 ? ((raw >>> i) & 1) === 1 : (randomU32() & 1) === 1;
+      mask.push(bit);
+      if (bit) {
+        active += 1;
+      }
+    }
+    fillInactiveUniformly(mask, active, required);
+    return mask;
+  }
+
+  function swarmFeaturesMask(
+    features: readonly string[],
+    options: SwarmFeaturesOptions = {}
+  ): boolean[] {
+    const count = features.length;
+    if (count === 0) {
+      return [];
+    }
+    const required = Math.max(0, Math.min(count, Math.trunc(options.minActive ?? 1)));
+    const defaultProb = Math.max(0, Math.min(1, options.defaultProbability ?? 0.5));
+    const allOnProb = Math.max(0, Math.min(1, options.allOnProbability ?? 0.1));
+    const probabilities = options.probabilities ?? {};
+
+    if (allOnProb > 0 && drawBool(allOnProb)) {
+      return new Array<boolean>(count).fill(true);
+    }
+
+    const mask: boolean[] = [];
+    let active = 0;
+    for (let i = 0; i < count; i++) {
+      const name = features[i]!;
+      const rawProb = probabilities[name];
+      const prob =
+        rawProb !== undefined && Number.isFinite(rawProb)
+          ? Math.max(0, Math.min(1, rawProb))
+          : defaultProb;
+      const enabled = prob >= 1 ? true : prob <= 0 ? false : drawBool(prob);
+      mask.push(enabled);
+      if (enabled) {
+        active += 1;
+      }
+    }
+    fillInactiveUniformly(mask, active, required);
+    return mask;
+  }
+
+  return {
+    randomInt,
+    randomChoice,
+    drawBool,
+    drawInt,
+    drawFloat,
+    drawAmount,
+    drawString,
+    drawChoice,
+    drawWeighted,
+    drawArray,
+    swarmProfile,
+    swarmFeaturesMask,
+  };
+}
+
+const HEGEL_DYNAMIC_MODULE = "@hegeldev/hegel";
+const HEGEL_DYNAMIC_GENERATORS = "@hegeldev/hegel/generators";
+
+class AssumeRejectedError extends Error {
+  constructor() {
+    super("workload rule assumption rejected");
+  }
+}
+
+function resolveWorkloadEngine(
+  defaultEngine: WorkloadEngine = "legacy",
+  envValue?: string | null
+): WorkloadEngine {
+  const raw = (envValue ?? process.env.SAVESCUM_WORKLOAD_ENGINE ?? "").trim().toLowerCase();
+  if (raw === "legacy") {
+    return "legacy";
+  }
+  if (raw === "swarm") {
+    return "swarm";
+  }
+  if (raw === "hegel" || raw === "libhegel") {
+    return "libhegel";
+  }
+  return defaultEngine;
+}
+
+async function loadHegelModules(
+  options?: Pick<PrepareWorkloadOptions, "hegel" | "generators">
+): Promise<{ hegel: HegelModuleLike; generators: HegelGeneratorsLike }> {
+  if (options?.hegel && options?.generators) {
+    return { hegel: options.hegel, generators: options.generators };
+  }
+  const hegelMod = options?.hegel ?? ((await import(HEGEL_DYNAMIC_MODULE)) as HegelModuleLike);
+  const genMod =
+    options?.generators ?? ((await import(HEGEL_DYNAMIC_GENERATORS)) as HegelGeneratorsLike);
+  return { hegel: hegelMod, generators: genMod };
+}
+
+async function warmupHegelEngine(
+  hegel: HegelModuleLike,
+  generators: HegelGeneratorsLike
+): Promise<string | null> {
+  try {
+    await hegel.testAsync(
+      async (tc) => {
+        await hegel.stateful.runAsync(
+          tc,
+          {
+            rules: {
+              warmup: async (t: HegelTestCaseLike, s: { n: number }) => {
+                s.n += t.draw<number>(generators.integers({ minValue: 1, maxValue: 2 }));
+                const flag = t.draw<boolean>(generators.booleans());
+                const pick = t.draw<string>(generators.sampledFrom(["a", "b"]));
+                if (!flag && pick === "z") {
+                  t.assume(false);
+                }
+              },
+              rejected: async (t: HegelTestCaseLike, s: { n: number }) => {
+                t.assume(s.n > 100);
+              },
+            },
+          },
+          { n: 0 },
+          { stepCount: 2 }
+        );
+      },
+      {
+        profile: "workload",
+        seed: 1,
+        testCases: 1,
+        unboundedChoices: true,
+        database: hegel.Database.disabled,
+        phases: [hegel.Phase.Generate],
+        verbosity: hegel.Verbosity.Quiet,
+      }
+    );
+    return typeof hegel.engineVersion === "function" ? hegel.engineVersion() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function prepareWorkloadForSdk(
+  sdk: SavescumSdk,
+  options: PrepareWorkloadOptions = {}
+): Promise<PreparedWorkload> {
+  const engine = resolveWorkloadEngine(options.defaultEngine ?? "legacy", options.engine);
+  if (engine !== "libhegel") {
+    return { engine, hegelVersion: null };
+  }
+  const { hegel, generators } = await loadHegelModules(options);
+  const hegelVersion = await warmupHegelEngine(hegel, generators);
+  if (hegelVersion) {
+    sdk.explore("hegel_engine", hegelVersion);
+  }
+  return { engine, hegelVersion, hegel, generators };
+}
+
+function createSdkRuleContext(sdk: SavescumSdk): WorkloadRuleContext {
+  return {
+    assume(condition: boolean): void {
+      if (!condition) {
+        throw new AssumeRejectedError();
+      }
+    },
+    drawBool(trueProbability?: number): boolean {
+      return sdk.drawBool(trueProbability);
+    },
+    drawInt(min: number, max: number): number {
+      return sdk.drawInt(min, max);
+    },
+    drawChoice<T>(items: readonly T[]): T {
+      return sdk.drawChoice(items);
+    },
+    drawString(options?: DrawStringOptions): string {
+      return sdk.drawString(options);
+    },
+    drawAmount(options?: DrawAmountOptions): number | string {
+      return sdk.drawAmount(options);
+    },
+  };
+}
+
+function createHegelRuleContext(
+  sdk: SavescumSdk,
+  tc: HegelTestCaseLike,
+  gs: HegelGeneratorsLike
+): WorkloadRuleContext {
+  return {
+    tc,
+    assume(condition: boolean): void {
+      tc.assume(condition);
+    },
+    drawBool(trueProbability?: number): boolean {
+      if (trueProbability === undefined || trueProbability === 0.5) {
+        return tc.draw(gs.booleans());
+      }
+      const p = Math.max(0, Math.min(1, trueProbability));
+      if (p <= 0) return false;
+      if (p >= 1) return true;
+      return tc.draw<number>(gs.integers({ minValue: 0, maxValue: 9999 })) < Math.round(p * 10000);
+    },
+    drawInt(min: number, max: number): number {
+      const lo = Math.trunc(min);
+      const hi = Math.trunc(max);
+      if (lo >= hi) {
+        return lo;
+      }
+      return tc.draw(gs.integers({ minValue: lo, maxValue: hi }));
+    },
+    drawChoice<T>(items: readonly T[]): T {
+      if (items.length === 0) {
+        throw new RangeError("drawChoice requires a non-empty array");
+      }
+      return tc.draw(gs.sampledFrom(items));
+    },
+    drawString(options?: DrawStringOptions): string {
+      if (typeof gs.text === "function") {
+        return tc.draw(
+          gs.text({
+            minSize: options?.minLength ?? 0,
+            maxSize: options?.maxLength ?? 16,
+          })
+        );
+      }
+      return sdk.drawString(options);
+    },
+    drawAmount(options?: DrawAmountOptions): number | string {
+      if (options?.allowStrings) {
+        const mode = tc.draw(gs.integers({ minValue: 0, maxValue: 3 }));
+        if (mode === 0) {
+          return tc.draw(
+            gs.sampledFrom([
+              "0",
+              "-0",
+              "-1",
+              "0.00",
+              "0.005",
+              "1e2",
+              "1e-7",
+              "1E+2",
+              "0100",
+              "+50",
+              " 50 ",
+              "9007199254740993",
+            ])
+          );
+        }
+      }
+      const min = Math.trunc(options?.min ?? 1);
+      const max = Math.trunc(options?.max ?? 200);
+      return tc.draw(gs.integers({ minValue: min, maxValue: max }));
+    },
+  };
+}
+
+function normalizeRule<S>(
+  rule: WorkloadRule<S> | ((ctx: WorkloadRuleContext, state: S) => void | Promise<void>)
+): WorkloadRule<S> {
+  return typeof rule === "function" ? { apply: rule } : rule;
+}
+
+function normalizeInvariant<S>(
+  inv: WorkloadInvariant<S> | ((ctx: WorkloadRuleContext, state: S) => void | Promise<void>)
+): WorkloadInvariant<S> {
+  return typeof inv === "function" ? { check: inv } : inv;
+}
+
+async function runWorkloadForSdk<S>(
+  sdk: SavescumSdk,
+  options: RunWorkloadOptions<S>
+): Promise<void> {
+  const engine =
+    options.prepared?.engine ??
+    resolveWorkloadEngine(options.defaultEngine ?? "legacy", options.engine);
+  sdk.explore("workload_engine", engine);
+
+  if (engine === "legacy" && options.legacy) {
+    await options.legacy();
+    return;
+  }
+
+  const ruleEntries = Object.entries(options.rules).map(
+    ([name, raw]) => [name, normalizeRule(raw)] as const
+  );
+  if (ruleEntries.length === 0) {
+    throw new RangeError("runWorkload requires at least one rule");
+  }
+  const invariantEntries = Object.entries(options.invariants ?? {}).map(
+    ([name, raw]) => [name, normalizeInvariant(raw)] as const
+  );
+
+  if (engine === "libhegel") {
+    const loaded =
+      options.prepared?.hegel && options.prepared?.generators
+        ? { hegel: options.prepared.hegel, generators: options.prepared.generators }
+        : await loadHegelModules(options);
+    const { hegel, generators } = loaded;
+    const stepCount = Math.max(1, Math.trunc(options.stepCount ?? 2000));
+    const maxEpisodes = options.maxEpisodes ?? Number.POSITIVE_INFINITY;
+    const allRuleNames = ruleEntries.map(([name]) => name);
+
+    let episode = 0;
+    while (episode < maxEpisodes) {
+      episode += 1;
+      const seenRules = new Set<string>();
+      let stepsInEpisode = 0;
+      let reportedMidEpisode = false;
+
+      const reportObservedFeatures = (): void => {
+        const enabled = allRuleNames.filter((n) => seenRules.has(n));
+        const omitted = allRuleNames.filter((n) => !seenRules.has(n));
+        sdk.reportSwarmFeatures(enabled, omitted);
+      };
+
+      const hegelRules: Record<
+        string,
+        { apply: (tc: HegelTestCaseLike, state: S) => Promise<void>; weight?: number }
+      > = {};
+      for (const [name, rule] of ruleEntries) {
+        hegelRules[name] = {
+          weight: rule.weight,
+          apply: async (tc: HegelTestCaseLike, state: S) => {
+            if (rule.when && !rule.when(state)) {
+              tc.assume(false);
+              return;
+            }
+            const ctx = createHegelRuleContext(sdk, tc, generators);
+            await rule.apply(ctx, state);
+            seenRules.add(name);
+            stepsInEpisode += 1;
+            if (!reportedMidEpisode && stepsInEpisode >= 24) {
+              reportedMidEpisode = true;
+              reportObservedFeatures();
+            }
+          },
+        };
+      }
+
+      const hegelInvariants: Record<
+        string,
+        {
+          check: (tc: HegelTestCaseLike, state: S) => Promise<void>;
+          alwaysCheck?: boolean;
+          pauseFaults?: boolean;
+        }
+      > = {};
+      for (const [name, inv] of invariantEntries) {
+        hegelInvariants[name] = {
+          alwaysCheck: inv.alwaysCheck,
+          pauseFaults: inv.pauseFaults,
+          check: async (tc: HegelTestCaseLike, state: S) => {
+            const ctx = createHegelRuleContext(sdk, tc, generators);
+            try {
+              await inv.check(ctx, state);
+            } catch (err) {
+              sdk.always(name, false, err instanceof Error ? err.message : String(err));
+              if (options.rethrowInvariantErrors) {
+                throw err;
+              }
+            }
+          },
+        };
+      }
+
+      await hegel.testAsync(
+        async (tc) => {
+          const state = options.initialState();
+          await hegel.stateful.runAsync(
+            tc,
+            { rules: hegelRules, invariants: hegelInvariants },
+            state,
+            { stepCount }
+          );
+          reportObservedFeatures();
+        },
+        {
+          profile: "workload",
+          testCases: 1,
+          unboundedChoices: true,
+          phases: [hegel.Phase.Generate],
+          verbosity: hegel.Verbosity.Quiet,
+        }
+      );
+    }
+    return;
+  }
+
+  // "swarm" (per-run feature omission via sdk.swarmFeatures) or fallback "legacy" (all rules on)
+  const activeRuleEntries =
+    engine === "swarm"
+      ? (() => {
+          const probabilities: Record<string, number> = {};
+          for (const [name, rule] of ruleEntries) {
+            if (rule.probability !== undefined) {
+              probabilities[name] = rule.probability;
+            }
+          }
+          const mask = sdk.swarmFeatures(
+            ruleEntries.map(([name]) => name),
+            { minActive: 1, allOnProbability: 0.1, probabilities }
+          );
+          return ruleEntries.filter(([name]) => mask[name]);
+        })()
+      : ruleEntries;
+
+  const ctx = createSdkRuleContext(sdk);
+  const state = options.initialState();
+  const maxSteps =
+    options.maxEpisodes !== undefined
+      ? Math.max(1, Math.trunc(options.maxEpisodes * (options.stepCount ?? 200)))
+      : Number.POSITIVE_INFINITY;
+
+  const applicablePool = (
+    entries: ReadonlyArray<readonly [string, WorkloadRule<S>]>
+  ): ReadonlyArray<readonly [number, readonly [string, WorkloadRule<S>]]> => {
+    const out: Array<readonly [number, readonly [string, WorkloadRule<S>]]> = [];
+    for (const entry of entries) {
+      const rule = entry[1];
+      if (!rule.when || rule.when(state)) {
+        out.push([rule.weight ?? 1, entry] as const);
+      }
+    }
+    return out;
+  };
+
+  let step = 0;
+  let consecutiveRejects = 0;
+  const maxConsecutiveRejects = Math.max(64, activeRuleEntries.length * 16);
+
+  while (step < maxSteps) {
+    let pool =
+      consecutiveRejects >= maxConsecutiveRejects
+        ? applicablePool(ruleEntries)
+        : applicablePool(activeRuleEntries);
+    if (pool.length === 0) {
+      pool = applicablePool(ruleEntries);
+    }
+    if (pool.length === 0) {
+      break;
+    }
+    const [, rule] = sdk.drawWeighted(pool);
+    try {
+      await rule.apply(ctx, state);
+      consecutiveRejects = 0;
+    } catch (err) {
+      if (err instanceof AssumeRejectedError) {
+        consecutiveRejects += 1;
+        if (consecutiveRejects > maxConsecutiveRejects * 2) {
+          break;
+        }
+        continue;
+      }
+      throw err;
+    }
+    step += 1;
+    for (const [invName, inv] of invariantEntries) {
+      if (inv.alwaysCheck || step % 5 === 0) {
+        try {
+          await inv.check(ctx, state);
+        } catch (err) {
+          sdk.always(invName, false, err instanceof Error ? err.message : String(err));
+          if (options.rethrowInvariantErrors) {
+            throw err;
+          }
+        }
+      }
+    }
+  }
+}
+
+export function createSdk(options: SdkOptions = {}): SavescumSdk {
+  const transport = createTransport(options);
+  const choices = createChoiceGenerators(transport.randomU32);
+
+  const seenReachable = new Set<string>();
+  const seenExplore = new Set<string>();
+  const seenCov = new Set<string>();
+  const seenAlwaysOk = new Set<string>();
+  const seenSometimes = new Set<string>();
+  const localMaxima = new Map<string, bigint>();
+  const localMinima = new Map<string, bigint>();
+  const localLteMargin = new Map<string, bigint>();
+  const localGteMargin = new Map<string, bigint>();
+
+  function setupComplete(): void {
+    if (!transport.isActive()) {
+      return;
+    }
+    transport.emitLine("sdk setup_complete", true);
   }
 
   function always(id: string, ok: boolean, detail?: AssertionDetail): void {
-    if (!isActive()) {
+    if (!transport.isActive()) {
       return;
     }
     const cleanId = sanitizeToken(id);
     if (!ok) {
-      emitLine(`sdk always id=${cleanId} ok=false${formatDetailSuffix(detail)}`, true);
+      transport.emitLine(`sdk always id=${cleanId} ok=false${formatDetailSuffix(detail)}`, true);
       return;
     }
     if (!seenAlwaysOk.has(cleanId)) {
       seenAlwaysOk.add(cleanId);
-      emitLine(`sdk always id=${cleanId} ok=true`);
+      transport.emitLine(`sdk always id=${cleanId} ok=true`);
     }
   }
 
@@ -522,34 +1597,49 @@ export function createSdk(options: SdkOptions = {}): SavescumSdk {
     id: string,
     left: number,
     right: number,
-    margins: Map<string, number>,
+    margins: Map<string, bigint>,
     detail?: AssertionDetail
   ): void {
-    if (!isActive()) {
+    if (!transport.isActive()) {
       return;
     }
     const cleanId = sanitizeToken(id);
     if (!Number.isFinite(left) || !Number.isFinite(right)) {
       const nonFiniteDetail =
-        detail === undefined ? `non_finite_left=${left}_right=${right}` : detail;
-      emitLine(`sdk always id=${cleanId} ok=false${formatDetailSuffix(nonFiniteDetail)}`, true);
-      return;
-    }
-    const lhs = Math.trunc(left);
-    const rhs = Math.trunc(right);
-    const violated = kind === "always_lte" ? lhs > rhs : lhs < rhs;
-    if (violated) {
-      emitLine(
-        `sdk ${kind} id=${cleanId} left=${lhs} right=${rhs}${formatDetailSuffix(detail)}`,
+        detail === undefined ? `non_finite_left_${left}_right_${right}` : detail;
+      transport.emitLine(
+        `sdk always id=${cleanId} ok=false${formatDetailSuffix(nonFiniteDetail)}`,
         true
       );
+      return;
+    }
+    const rawLhs = Math.trunc(left);
+    const rawRhs = Math.trunc(right);
+    const violated = kind === "always_lte" ? rawLhs > rawRhs : rawLhs < rawRhs;
+    const lhs = toWireI64(rawLhs);
+    const rhs = toWireI64(rawRhs);
+    if (violated) {
+      const wireViolated = kind === "always_lte" ? lhs > rhs : lhs < rhs;
+      if (wireViolated) {
+        transport.emitLine(
+          `sdk ${kind} id=${cleanId} left=${lhs} right=${rhs}${formatDetailSuffix(detail)}`,
+          true
+        );
+      } else {
+        const overflowDetail =
+          detail === undefined ? `i64_overflow_left_${rawLhs}_right_${rawRhs}` : detail;
+        transport.emitLine(
+          `sdk always id=${cleanId} ok=false${formatDetailSuffix(overflowDetail)}`,
+          true
+        );
+      }
       return;
     }
     const margin = kind === "always_lte" ? lhs - rhs : rhs - lhs;
     const prev = margins.get(cleanId);
     if (prev === undefined || margin > prev) {
       margins.set(cleanId, margin);
-      emitLine(`sdk ${kind} id=${cleanId} left=${lhs} right=${rhs}`);
+      transport.emitLine(`sdk ${kind} id=${cleanId} left=${lhs} right=${rhs}`);
     }
   }
 
@@ -562,30 +1652,30 @@ export function createSdk(options: SdkOptions = {}): SavescumSdk {
   }
 
   function sometimes(id: string, ok: boolean): void {
-    if (!isActive()) {
+    if (!transport.isActive()) {
       return;
     }
     const cleanId = sanitizeToken(id);
     const key = `${cleanId}:${ok ? "1" : "0"}`;
     if (!seenSometimes.has(key)) {
       seenSometimes.add(key);
-      emitLine(`sdk sometimes id=${cleanId} ok=${ok ? "true" : "false"}`);
+      transport.emitLine(`sdk sometimes id=${cleanId} ok=${ok ? "true" : "false"}`);
     }
   }
 
   function reachable(id: string): void {
-    if (!isActive()) {
+    if (!transport.isActive()) {
       return;
     }
     const cleanId = sanitizeToken(id);
     if (!seenReachable.has(cleanId)) {
       seenReachable.add(cleanId);
-      emitLine(`sdk reachable id=${cleanId}`);
+      transport.emitLine(`sdk reachable id=${cleanId}`);
     }
   }
 
   function explore(id: string, key: string): void {
-    if (!isActive()) {
+    if (!transport.isActive()) {
       return;
     }
     const cleanId = sanitizeToken(id);
@@ -593,54 +1683,130 @@ export function createSdk(options: SdkOptions = {}): SavescumSdk {
     const composite = `${cleanId}=${cleanKey}`;
     if (!seenExplore.has(composite)) {
       seenExplore.add(composite);
-      emitLine(`sdk explore id=${cleanId} key=${cleanKey}`);
+      transport.emitLine(`sdk explore id=${cleanId} key=${cleanKey}`);
     }
   }
 
   function maximize(id: string, value: number): void {
-    if (!isActive() || !Number.isFinite(value)) {
+    if (!transport.isActive() || !Number.isFinite(value)) {
       return;
     }
     const cleanId = sanitizeToken(id);
-    const intVal = Math.trunc(value);
+    const intVal = toWireI64(value);
     const prev = localMaxima.get(cleanId);
     if (prev === undefined || intVal > prev) {
       localMaxima.set(cleanId, intVal);
-      emitLine(`sdk maximize id=${cleanId} value=${intVal}`);
+      transport.emitLine(`sdk maximize id=${cleanId} value=${intVal}`);
     }
   }
 
   function minimize(id: string, value: number): void {
-    if (!isActive() || !Number.isFinite(value)) {
+    if (!transport.isActive() || !Number.isFinite(value)) {
       return;
     }
     const cleanId = sanitizeToken(id);
-    const intVal = Math.trunc(value);
+    const intVal = toWireI64(value);
     const prev = localMinima.get(cleanId);
     if (prev === undefined || intVal < prev) {
       localMinima.set(cleanId, intVal);
-      emitLine(`sdk minimize id=${cleanId} value=${intVal}`);
+      transport.emitLine(`sdk minimize id=${cleanId} value=${intVal}`);
     }
   }
 
   function cov(edge: string): void {
-    if (!isActive()) {
+    if (!transport.isActive()) {
       return;
     }
     const cleanEdge = sanitizeToken(edge);
     if (!seenCov.has(cleanEdge)) {
       seenCov.add(cleanEdge);
-      emitLine(`sdk cov edge=${cleanEdge}`);
+      transport.emitLine(`sdk cov edge=${cleanEdge}`);
     }
   }
 
-  return {
-    isActive,
-    flush,
-    close,
-    randomU32,
-    randomInt,
-    randomChoice,
+  function reportSwarmFeatures(
+    enabled: readonly string[],
+    omitted: readonly string[],
+    telemetryId = "workload_swarm"
+  ): void {
+    const cleanEnabled = [...new Set(enabled.map(sanitizeToken))].sort();
+    const cleanOmitted = [...new Set(omitted.map(sanitizeToken))].sort();
+    const summaryKey = cleanEnabled.length > 0 ? cleanEnabled.join("+") : "none";
+    explore(telemetryId, summaryKey);
+    for (const feature of cleanEnabled) {
+      explore("swarm_feature_on", feature);
+    }
+    for (const feature of cleanOmitted) {
+      explore("swarm_feature_off", feature);
+    }
+  }
+
+  function swarmProfile(featureCount: number, minActive = 1): boolean[] {
+    const mask = choices.swarmProfile(featureCount, minActive);
+    if (mask.length > 0) {
+      const enabled: string[] = [];
+      const omitted: string[] = [];
+      for (let i = 0; i < mask.length; i++) {
+        const label = `f${i}`;
+        if (mask[i]) {
+          enabled.push(label);
+        } else {
+          omitted.push(label);
+        }
+      }
+      reportSwarmFeatures(enabled, omitted);
+    }
+    return mask;
+  }
+
+  function swarmFeatures<T extends string>(
+    features: readonly T[],
+    options: SwarmFeaturesOptions = {}
+  ): Record<T, boolean> {
+    const mask = choices.swarmFeaturesMask(features, options);
+    const result = {} as Record<T, boolean>;
+    const enabled: string[] = [];
+    const omitted: string[] = [];
+    for (let i = 0; i < features.length; i++) {
+      const name = features[i]!;
+      const active = mask[i] ?? false;
+      result[name] = active;
+      if (active) {
+        enabled.push(name);
+      } else {
+        omitted.push(name);
+      }
+    }
+    if (features.length > 0) {
+      reportSwarmFeatures(enabled, omitted, options.telemetryId ?? "workload_swarm");
+    }
+    return result;
+  }
+
+  const sdkInstance: SavescumSdk = {
+    isActive: transport.isActive,
+    flush: transport.flush,
+    close: transport.close,
+    randomU32: transport.randomU32,
+    randomInt: choices.randomInt,
+    randomChoice: choices.randomChoice,
+    drawBool: choices.drawBool,
+    drawInt: choices.drawInt,
+    drawFloat: choices.drawFloat,
+    drawAmount: choices.drawAmount,
+    drawString: choices.drawString,
+    drawChoice: choices.drawChoice,
+    drawWeighted: choices.drawWeighted,
+    drawArray: choices.drawArray,
+    swarmProfile,
+    swarmFeatures,
+    reportSwarmFeatures,
+    workloadEngine: (defaultEngine?: WorkloadEngine): WorkloadEngine =>
+      resolveWorkloadEngine(defaultEngine),
+    prepareWorkload: (opts?: PrepareWorkloadOptions): Promise<PreparedWorkload> =>
+      prepareWorkloadForSdk(sdkInstance, opts),
+    runWorkload: <S>(opts: RunWorkloadOptions<S>): Promise<void> =>
+      runWorkloadForSdk(sdkInstance, opts),
     setupComplete,
     always,
     alwaysLte,
@@ -652,6 +1818,7 @@ export function createSdk(options: SdkOptions = {}): SavescumSdk {
     minimize,
     cov,
   };
+  return sdkInstance;
 }
 
 const defaultSdk = createSdk();
@@ -678,6 +1845,71 @@ export function randomInt(maxExclusive: number): number {
 
 export function randomChoice<T>(items: readonly T[]): T {
   return defaultSdk.randomChoice(items);
+}
+
+export function drawBool(trueProbability?: number): boolean {
+  return defaultSdk.drawBool(trueProbability);
+}
+
+export function drawInt(min: number, max: number): number {
+  return defaultSdk.drawInt(min, max);
+}
+
+export function drawFloat(options?: DrawFloatOptions): number {
+  return defaultSdk.drawFloat(options);
+}
+
+export function drawAmount(options?: DrawAmountOptions & { allowStrings?: false }): number;
+export function drawAmount(options: DrawAmountOptions & { allowStrings: true }): number | string;
+export function drawAmount(options?: DrawAmountOptions): number | string {
+  return defaultSdk.drawAmount(options);
+}
+
+export function drawString(options?: DrawStringOptions): string {
+  return defaultSdk.drawString(options);
+}
+
+export function drawChoice<T>(items: readonly T[]): T {
+  return defaultSdk.drawChoice(items);
+}
+
+export function drawWeighted<T>(entries: ReadonlyArray<readonly [weight: number, value: T]>): T {
+  return defaultSdk.drawWeighted(entries);
+}
+
+export function drawArray<T>(drawItem: () => T, options?: DrawArrayOptions): T[] {
+  return defaultSdk.drawArray(drawItem, options);
+}
+
+export function swarmProfile(featureCount: number, minActive?: number): boolean[] {
+  return defaultSdk.swarmProfile(featureCount, minActive);
+}
+
+export function swarmFeatures<T extends string>(
+  features: readonly T[],
+  options?: SwarmFeaturesOptions
+): Record<T, boolean> {
+  return defaultSdk.swarmFeatures(features, options);
+}
+
+export function reportSwarmFeatures(
+  enabled: readonly string[],
+  omitted: readonly string[],
+  telemetryId?: string
+): void {
+  defaultSdk.reportSwarmFeatures(enabled, omitted, telemetryId);
+}
+
+export function workloadEngine(defaultEngine?: WorkloadEngine): WorkloadEngine {
+  return defaultSdk.workloadEngine(defaultEngine);
+}
+
+export async function prepareWorkload(options?: PrepareWorkloadOptions): Promise<PreparedWorkload> {
+  return defaultSdk.prepareWorkload(options);
+}
+
+export async function runWorkload<S>(options: RunWorkloadOptions<S>): Promise<void> {
+  return defaultSdk.runWorkload(options);
 }
 
 export function setupComplete(): void {
